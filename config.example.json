@@ -1,7 +1,6 @@
 {
     "zones": [
         {
-            "id": "city",
             "name": "Victorian City",
             "x": 100,
             "y": 80,
@@ -20,7 +19,6 @@
             ]
         },
         {
-            "id": "cave",
             "name": "Large Cave",
             "x": 200,
             "y": 160,

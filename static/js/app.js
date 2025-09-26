@@ -15,7 +15,6 @@ const btnCancelEdit = document.getElementById("btn-cancel-edit");
 const propertiesPanel = document.getElementById("properties-panel");
 const panelZoneName = document.getElementById("panel-zone-name");
 const propNameInput = document.getElementById("prop-name");
-const propIdInput = document.getElementById("prop-id");
 const propXInput = document.getElementById("prop-x");
 const propYInput = document.getElementById("prop-y");
 const propRadiusInput = document.getElementById("prop-radius");
@@ -216,12 +215,12 @@ function toggleEditMode() {
         // --- Entering Edit Mode ---
         // Create a deep copy for cancellation
         originalZonesBackup = JSON.parse(JSON.stringify(zones.map(
-            // Strip out runtime properties before storing
-            ({ id, name, x, y, radius, loops, oneshots, masterVolume }) =>
-                ({ id, name, x, y, radius, loops, oneshots, masterVolume })
+            // Strip out runtime properties before storing (id is removed)
+            ({ name, x, y, radius, loops, oneshots, masterVolume }) =>
+                ({ name, x, y, radius, loops, oneshots, masterVolume })
         )));
 
-        btnEdit.textContent = "OK";
+        btnEdit.textContent = "Save";
         btnCancelEdit.classList.remove("is-hidden");
         btnPlayback.disabled = true;
 
@@ -247,7 +246,7 @@ function toggleEditMode() {
 
         // Exiting edit mode: Save config
         const configToSave = {
-            zones: zones.map(({ id, name, x, y, radius, loops, oneshots, masterVolume }) => ({ id, name, x, y, radius, loops, oneshots, masterVolume }))
+            zones: zones.map(({ name, x, y, radius, loops, oneshots, masterVolume }) => ({ name, x, y, radius, loops, oneshots, masterVolume }))
         };
         fetch('/save-config', {
             method: 'POST',
@@ -277,7 +276,6 @@ function selectZoneForEditing(zone) {
     // Populate panel
     panelZoneName.textContent = zone.name;
     propNameInput.value = zone.name;
-    propIdInput.value = zone.id;
     propXInput.value = zone.x;
     propYInput.value = zone.y;
     propRadiusInput.value = zone.radius;
