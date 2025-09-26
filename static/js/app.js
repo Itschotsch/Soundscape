@@ -28,6 +28,8 @@ let draggingElement = null;
 let originalZonesBackup = null; // For cancel functionality
 let selectedZone = null;
 let isPlaying = false;
+let isPanning = false;
+let lastPanPosition = { x: 0, y: 0 };
 
 // Fetch config.json from Flask
 fetch("/config.json")
@@ -58,11 +60,22 @@ function drawZones() {
         circle.endFill();
         circle.x = zone.x;
         circle.y = zone.y;
-        circle.interactive = false; // Initially not interactive
-        circle.cursor = 'pointer';
-        circle.on('pointerdown', () => {
-            if (editMode) {
+        circle.interactive = true; // Always interactive for right-clicks
+        circle.cursor = 'default'; // Default cursor when not in edit mode
+        circle.on('pointerdown', (e) => {
+            const isLeftClick = e.data.originalEvent.button === 0;
+            const isRightClick = e.data.originalEvent.button === 2;
+
+            if (isLeftClick && editMode) {
                 selectZoneForEditing(zone);
+            } else if (isRightClick) {
+                if (!editMode) {
+                    toggleEditMode();
+                }
+                selectZoneForEditing(zone);
+            } else if (isLeftClick && !editMode) {
+                // Pass the event through to the stage for listener dragging
+                app.stage.emit('pointerdown', e);
             }
         });
         zone.pixiCircle = circle;
@@ -130,31 +143,63 @@ function drawZones() {
     listener.y = 50;
     app.stage.addChild(listener);
 
+    // Disable default right-click context menu on the canvas
+    app.view.addEventListener('contextmenu', (e) => e.preventDefault());
+
+
     // Enable dragging for listener
     app.stage.interactive = true;
     app.stage.hitArea = app.screen;
 
     app.stage.on("pointerdown", (e) => {
-        if (editMode) return; // Don't move listener in edit mode
-        const pos = e.data.global;
-        listener.x = pos.x;
-        listener.y = pos.y;
-        updateVolumes();
-    });
-
-    app.stage.on("pointerup", onDragEnd);
-    app.stage.on("pointerupoutside", onDragEnd);
-
-    app.stage.on("pointermove", (e) => {
-        // Listener dragging
-        if (!editMode && e.target === app.stage && e.data.buttons === 1) {
-            const pos = e.data.global;
+        // Handle listener placement on left-click
+        if (!editMode && e.data.originalEvent.button === 0) {
+            const pos = app.stage.toLocal(e.data.global);
             listener.x = pos.x;
             listener.y = pos.y;
             updateVolumes();
         }
+    });
+
+    // Add panning listeners
+    app.stage.on('pointerdown', (e) => {
+        if (e.data.originalEvent.button === 1) { // Middle mouse button
+            isPanning = true;
+            lastPanPosition.x = e.data.global.x;
+            lastPanPosition.y = e.data.global.y;
+        }
+    });
+
+    app.stage.on("pointerup", onDragEnd);
+    app.stage.on("pointerup", (e) => {
+        // Specifically stop panning on middle-mouse button release
+        if (e.data.originalEvent.button === 1) {
+            isPanning = false;
+        }
+    });
+    app.stage.on("pointerupoutside", onDragEnd);
+
+    app.stage.on("pointermove", (e) => {
+        // Listener dragging
+        if (!editMode && e.data.buttons === 1 && !isPanning) {
+            const pos = app.stage.toLocal(e.data.global);
+            listener.x = pos.x;
+            listener.y = pos.y;
+            updateVolumes();
+        }
+        // Panning
+        if (isPanning) {
+            const pos = e.data.global;
+            const dx = pos.x - lastPanPosition.x;
+            const dy = pos.y - lastPanPosition.y;
+            app.stage.x += dx;
+            app.stage.y += dy;
+            lastPanPosition.x = pos.x;
+            lastPanPosition.y = pos.y;
+            app.renderer.render(app.stage); // Force a render for this frame
+        }
         // Edit handle dragging
-        onDragMove(e);
+        if (draggingElement) onDragMove(e);
     });
 
     updateVolumes(); // Set initial volumes
@@ -163,7 +208,6 @@ function drawZones() {
 function onDragStart(event, element) {
     if (!editMode) return;
     draggingElement = element;
-    app.stage.on('pointermove', onDragMove);
 }
 
 function onDragEnd() {
@@ -176,7 +220,7 @@ function onDragMove(event) {
     if (!draggingElement) return;
 
     const { zone, type } = draggingElement;
-    const newPosition = event.data.global;
+    const newPosition = app.stage.toLocal(event.data.global);
 
     if (type === 'center') {
         zone.x = newPosition.x;
@@ -228,7 +272,7 @@ function toggleEditMode() {
             zone.centerHandle.visible = true;
             zone.radiusHandle.visible = true;
             zone.radiusLine.visible = true;
-            zone.pixiCircle.interactive = true;
+            zone.pixiCircle.cursor = 'pointer';
         });
     } else {
         // --- Exiting Edit Mode (Saving) ---
@@ -241,7 +285,7 @@ function toggleEditMode() {
             zone.centerHandle.visible = false;
             zone.radiusHandle.visible = false;
             zone.radiusLine.visible = false;
-            zone.pixiCircle.interactive = false;
+            zone.pixiCircle.cursor = 'default';
         });
 
         // Exiting edit mode: Save config
