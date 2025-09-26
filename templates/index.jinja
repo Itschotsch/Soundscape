@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>TTRPG Soundscape Tool</title>
+    <!-- Bulma CSS -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@0.9.4/css/bulma.min.css">
+    <!-- Pixi.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pixi.js/7.2.4/pixi.min.js"></script>
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body>
+    <!-- Navbar -->
+    <nav class="navbar is-dark" role="navigation">
+        <div class="navbar-brand">
+            <a class="navbar-item" href="/">
+                🎲 Soundscape
+            </a>
+        </div>
+
+        <div class="navbar-menu">
+            <div class="navbar-start">
+                <a class="navbar-item" id="btn-start">Start</a>
+                <a class="navbar-item" id="btn-pause">Pause</a>
+            </div>
+            <div class="navbar-end">
+                <a class="navbar-item">Settings</a>
+                <a class="navbar-item">About</a>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Canvas -->
+    <section class="section p-0 m-0" style="height: calc(100vh - 52px);">
+        <div id="pixi-container" style="width:100%; height:100%;"></div>
+    </section>
+
+    <!-- App logic -->
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+
+</html>

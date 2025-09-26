@@ -1,0 +1,37 @@
+{
+    "zones": [
+        {
+            "id": "city",
+            "name": "Victorian City",
+            "x": 100,
+            "y": 80,
+            "radius": 80,
+            "loops": [
+                {
+                    "src": "/static/audio/VictorianCity.mp3",
+                    "volume": 0.8
+                }
+            ],
+            "oneshots": [
+                {
+                    "src": "/static/audio/ChurchBellsDistant.mp3",
+                    "volume": 1.0
+                }
+            ]
+        },
+        {
+            "id": "cave",
+            "name": "Large Cave",
+            "x": 200,
+            "y": 160,
+            "radius": 80,
+            "loops": [
+                {
+                    "src": "/static/audio/LargeCave.mp3",
+                    "volume": 0.7
+                }
+            ],
+            "oneshots": []
+        }
+    ]
+}
