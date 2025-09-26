@@ -40,10 +40,20 @@ fetch("/config.json")
         // Pre-load audio loops
         zones.forEach(zone => {
             zone.masterVolume = zone.masterVolume ?? 1.0; // Use existing or default to 1.0
+            zone.loops = zone.loops ?? []; // Default to empty array if missing
+            zone.oneshots = zone.oneshots ?? []; // Default to empty array if missing
+
+            zone.isListenerInside = false; // State for one-shot trigger
             zone.audioLoops = zone.loops.map(loop => {
                 const audio = new Audio(loop.src);
                 audio.loop = true;
                 audio.volume = 0; // Start with 0 volume
+                return audio;
+            });
+            zone.audioOneshots = zone.oneshots.map(oneshot => {
+                const audio = new Audio(oneshot.src);
+                audio.loop = false;
+                // Volume will be set at play time to account for master volume
                 return audio;
             });
         });
@@ -360,6 +370,19 @@ function populateSoundList(container, soundList, zone) {
             const wasPlaying = !loopAudio.paused;
             loopAudio.pause();
 
+            // This part of the code is for loops, but the one-shot editor is not yet implemented.
+            // When implementing it, a similar logic would be needed for `zone.audioOneshots`.
+            // For now, this only works for the `loops` array.
+            const isLoop = zone.audioLoops.includes(loopAudio);
+            if (!isLoop) {
+                console.warn("Live audio swapping is only implemented for loop tracks.");
+                // Re-enable the old audio if it was playing
+                if (wasPlaying) loopAudio.play();
+                // Revert the src change in the data model
+                sound.src = oldSrc;
+                return;
+            }
+
             const newAudio = new Audio(sound.src);
             newAudio.loop = true;
             zone.audioLoops[index] = newAudio;
@@ -431,6 +454,22 @@ function updateVolumes() {
         const dy = listener.y - zone.y;
         const distance = Math.sqrt(dx * dx + dy * dy);
         const gain = Math.max(0, 1 - distance / zone.radius);
+
+        // Check for zone entry to play a one-shot
+        const isNowInside = distance < zone.radius;
+        if (isNowInside && !zone.isListenerInside) {
+            // Listener just entered the zone
+            if (zone.audioOneshots && zone.audioOneshots.length > 0) {
+                // Pick a random one-shot and play it
+                const randomIndex = Math.floor(Math.random() * zone.audioOneshots.length);
+                const randomOneshotAudio = zone.audioOneshots[randomIndex];
+                const randomOneshotConfig = zone.oneshots[randomIndex];
+
+                randomOneshotAudio.volume = randomOneshotConfig.volume * (zone.masterVolume ?? 1.0);
+                randomOneshotAudio.play().catch(e => console.error("One-shot play failed:", e));
+            }
+        }
+        zone.isListenerInside = isNowInside; // Update the state for the next frame
 
         zone.audioLoops.forEach((audio, index) => {
             const finalVolume = gain * zone.loops[index].volume * (zone.masterVolume ?? 1.0);
