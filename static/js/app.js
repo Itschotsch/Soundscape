@@ -19,8 +19,7 @@ const propXInput = document.getElementById("prop-x");
 const propYInput = document.getElementById("prop-y");
 const propRadiusInput = document.getElementById("prop-radius");
 const propVolumeInput = document.getElementById("prop-volume");
-const propLoopsContainer = document.getElementById("prop-loops-container");
-const propOneshotsContainer = document.getElementById("prop-oneshots-container");
+const propSoundsContainer = document.getElementById("prop-sounds-container");
 
 
 let editMode = false;
@@ -40,20 +39,21 @@ fetch("/config.json")
         // Pre-load audio loops
         zones.forEach(zone => {
             zone.masterVolume = zone.masterVolume ?? 1.0; // Use existing or default to 1.0
-            zone.loops = zone.loops ?? []; // Default to empty array if missing
-            zone.oneshots = zone.oneshots ?? []; // Default to empty array if missing
+            zone.sounds = zone.sounds ?? []; // Default to empty array if missing
 
             zone.isListenerInside = false; // State for one-shot trigger
-            zone.audioLoops = zone.loops.map(loop => {
-                const audio = new Audio(loop.src);
-                audio.loop = true;
+            zone.audioObjects = zone.sounds.map(sound => {
+                // Provide defaults for new properties if they are missing from config
+                sound.restartOnEnter = sound.restartOnEnter ?? false;
+                sound.startTime = sound.startTime ?? 0;
+
+                const audio = new Audio(sound.src);
+                audio.loop = sound.looping;
                 audio.volume = 0; // Start with 0 volume
-                return audio;
-            });
-            zone.audioOneshots = zone.oneshots.map(oneshot => {
-                const audio = new Audio(oneshot.src);
-                audio.loop = false;
-                // Volume will be set at play time to account for master volume
+                // Set start time once metadata is loaded
+                audio.addEventListener('loadedmetadata', () => {
+                    audio.currentTime = sound.startTime;
+                });
                 return audio;
             });
         });
@@ -269,12 +269,12 @@ function toggleEditMode() {
         // --- Entering Edit Mode ---
         // Create a deep copy for cancellation
         originalZonesBackup = JSON.parse(JSON.stringify(zones.map(
-            // Strip out runtime properties before storing (id is removed)
-            ({ name, x, y, radius, loops, oneshots, masterVolume }) =>
-                ({ name, x, y, radius, loops, oneshots, masterVolume })
+            // Strip out runtime properties before storing
+            ({ name, x, y, radius, sounds, masterVolume }) =>
+                ({ name, x, y, radius, sounds, masterVolume })
         )));
 
-        btnEdit.textContent = "Save";
+        btnEdit.textContent = "OK";
         btnCancelEdit.classList.remove("is-hidden");
         btnPlayback.disabled = true;
 
@@ -300,7 +300,7 @@ function toggleEditMode() {
 
         // Exiting edit mode: Save config
         const configToSave = {
-            zones: zones.map(({ name, x, y, radius, loops, oneshots, masterVolume }) => ({ name, x, y, radius, loops, oneshots, masterVolume }))
+            zones: zones.map(({ name, x, y, radius, sounds, masterVolume }) => ({ name, x, y, radius, sounds, masterVolume }))
         };
         fetch('/save-config', {
             method: 'POST',
@@ -335,12 +335,11 @@ function selectZoneForEditing(zone) {
     propRadiusInput.value = zone.radius;
     propVolumeInput.value = zone.masterVolume;
 
-    // Dynamically create loop & oneshot editors
-    populateSoundList(propLoopsContainer, zone.loops, zone);
-    populateSoundList(propOneshotsContainer, zone.oneshots, zone);
+    // Dynamically create sound editors
+    populateSoundList(propSoundsContainer, zone.sounds, zone);
 }
 
-function populateSoundList(container, soundList, zone) {
+function populateSoundList(container, soundList, zone) { // soundList is now zone.sounds
     container.innerHTML = ''; // Clear previous entries
     if (soundList.length === 0) {
         container.innerHTML = '<p class="is-size-7 has-text-grey">No tracks defined.</p>';
@@ -365,27 +364,14 @@ function populateSoundList(container, soundList, zone) {
             const oldSrc = sound.src;
             sound.src = urlInput.value;
 
-            // Re-create the audio object for the loop to apply the new source
-            const loopAudio = zone.audioLoops[index];
-            const wasPlaying = !loopAudio.paused;
-            loopAudio.pause();
-
-            // This part of the code is for loops, but the one-shot editor is not yet implemented.
-            // When implementing it, a similar logic would be needed for `zone.audioOneshots`.
-            // For now, this only works for the `loops` array.
-            const isLoop = zone.audioLoops.includes(loopAudio);
-            if (!isLoop) {
-                console.warn("Live audio swapping is only implemented for loop tracks.");
-                // Re-enable the old audio if it was playing
-                if (wasPlaying) loopAudio.play();
-                // Revert the src change in the data model
-                sound.src = oldSrc;
-                return;
-            }
+            // Re-create the audio object to apply the new source
+            const audioObject = zone.audioObjects[index];
+            const wasPlaying = !audioObject.paused;
+            audioObject.pause();
 
             const newAudio = new Audio(sound.src);
-            newAudio.loop = true;
-            zone.audioLoops[index] = newAudio;
+            newAudio.loop = sound.looping;
+            zone.audioObjects[index] = newAudio;
 
             if (wasPlaying) {
                 newAudio.play().catch(e => console.error("Audio play failed:", e));
@@ -410,9 +396,59 @@ function populateSoundList(container, soundList, zone) {
         });
         volumeControl.appendChild(volumeInput);
 
+        // Boolean Checkboxes
+        const checkboxContainer = document.createElement('div');
+        checkboxContainer.className = 'field is-grouped is-grouped-multiline mt-2';
+
+        const createCheckbox = (labelText, property) => {
+            const control = document.createElement('div');
+            control.className = 'control';
+            const label = document.createElement('label');
+            label.className = 'checkbox is-small';
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.checked = sound[property];
+            checkbox.addEventListener('change', () => {
+                sound[property] = checkbox.checked;
+                // Special handling for loop change
+                if (property === 'looping') {
+                    zone.audioObjects[index].loop = checkbox.checked;
+                }
+            });
+            label.appendChild(checkbox);
+            label.append(` ${labelText}`);
+            control.appendChild(label);
+            return control;
+        };
+
+        checkboxContainer.appendChild(createCheckbox('Looping', 'looping'));
+        checkboxContainer.appendChild(createCheckbox('Distance Volume', 'distanceBasedVolume'));
+        checkboxContainer.appendChild(createCheckbox('Trigger on Enter', 'triggerOnEnter'));
+        checkboxContainer.appendChild(createCheckbox('Restart on Enter', 'restartOnEnter'));
+
+        // Start Time Input
+        const startTimeContainer = document.createElement('div');
+        startTimeContainer.className = 'field mt-2';
+        const startTimeLabel = document.createElement('label');
+        startTimeLabel.className = 'label is-small';
+        startTimeLabel.textContent = 'Start Time (s)';
+        const startTimeInput = document.createElement('input');
+        startTimeInput.className = 'input is-small';
+        startTimeInput.type = 'number';
+        startTimeInput.step = '0.1';
+        startTimeInput.value = sound.startTime;
+        startTimeInput.addEventListener('input', () => {
+            sound.startTime = parseFloat(startTimeInput.value) || 0;
+        });
+        startTimeContainer.appendChild(startTimeLabel);
+        startTimeContainer.appendChild(startTimeInput);
+
+
         field.appendChild(label);
         field.appendChild(urlControl);
         field.appendChild(volumeControl);
+        field.appendChild(checkboxContainer);
+        field.appendChild(startTimeContainer);
         container.appendChild(field);
     });
 }
@@ -421,8 +457,7 @@ function closePropertiesPanel() {
     propertiesPanel.classList.add("is-hidden");
     selectedZone = null;
     // Clear dynamic content
-    propLoopsContainer.innerHTML = '';
-    propOneshotsContainer.innerHTML = '';
+    propSoundsContainer.innerHTML = '';
 }
 
 function handlePropertyChanges() {
@@ -458,37 +493,50 @@ function updateVolumes() {
         // Check for zone entry to play a one-shot
         const isNowInside = distance < zone.radius;
         if (isNowInside && !zone.isListenerInside) {
-            // Listener just entered the zone
-            if (zone.audioOneshots && zone.audioOneshots.length > 0) {
-                // Pick a random one-shot and play it
-                const randomIndex = Math.floor(Math.random() * zone.audioOneshots.length);
-                const randomOneshotAudio = zone.audioOneshots[randomIndex];
-                const randomOneshotConfig = zone.oneshots[randomIndex];
-
-                randomOneshotAudio.volume = randomOneshotConfig.volume * (zone.masterVolume ?? 1.0);
-                randomOneshotAudio.play().catch(e => console.error("One-shot play failed:", e));
-            }
+            // --- Listener just entered the zone ---
+            // Find all sounds that should trigger on enter
+            zone.sounds.forEach((sound, index) => {
+                const audio = zone.audioObjects[index];
+                if (sound.triggerOnEnter) {
+                    audio.currentTime = sound.startTime;
+                    audio.volume = sound.volume * (zone.masterVolume ?? 1.0);
+                    audio.play().catch(e => console.error("Trigger-on-enter play failed:", e));
+                } else if (sound.restartOnEnter) {
+                    // For sounds that should restart but don't trigger (e.g., background loops)
+                    audio.currentTime = sound.startTime;
+                }
+            });
         }
         zone.isListenerInside = isNowInside; // Update the state for the next frame
 
-        zone.audioLoops.forEach((audio, index) => {
-            const finalVolume = gain * zone.loops[index].volume * (zone.masterVolume ?? 1.0);
-            audio.volume = finalVolume;
+        // Update volume for all sounds based on their properties
+        zone.sounds.forEach((sound, index) => {
+            const audio = zone.audioObjects[index];
+            const soundGain = sound.distanceBasedVolume ? gain : (isNowInside ? 1 : 0);
+            const finalVolume = soundGain * sound.volume * (zone.masterVolume ?? 1.0);
+
+            // Adjust volume for looping sounds, or for any non-looping sound that is currently playing.
+            if (sound.looping || !audio.paused) {
+                audio.volume = finalVolume;
+            }
         });
     });
 }
 
 function playAllLoops() {
     zones.forEach(zone => {
-        zone.audioLoops.forEach(audio => {
-            audio.play().catch(e => console.error("Audio play failed:", e));
+        zone.sounds.forEach((sound, index) => {
+            if (sound.looping) {
+                const audio = zone.audioObjects[index];
+                audio.play().catch(e => console.error("Audio play failed:", e));
+            }
         });
     });
 }
 
 function pauseAllLoops() {
     zones.forEach(zone => {
-        zone.audioLoops.forEach(audio => {
+        zone.audioObjects.forEach(audio => {
             audio.pause();
         });
     });

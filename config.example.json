@@ -5,16 +5,24 @@
             "x": 100,
             "y": 80,
             "radius": 80,
-            "loops": [
+            "sounds": [
                 {
                     "src": "/static/audio/VictorianCity.mp3",
-                    "volume": 0.8
-                }
-            ],
-            "oneshots": [
+                    "volume": 0.8,
+                    "looping": true,
+                    "distanceBasedVolume": true,
+                    "triggerOnEnter": false,
+                    "restartOnEnter": false,
+                    "startTime": 0
+                },
                 {
                     "src": "/static/audio/ChurchBellsDistant.mp3",
-                    "volume": 1.0
+                    "volume": 1,
+                    "looping": false,
+                    "distanceBasedVolume": false,
+                    "triggerOnEnter": true,
+                    "restartOnEnter": true,
+                    "startTime": 0
                 }
             ]
         },
@@ -23,13 +31,17 @@
             "x": 200,
             "y": 160,
             "radius": 80,
-            "loops": [
+            "sounds": [
                 {
                     "src": "/static/audio/LargeCave.mp3",
-                    "volume": 0.7
+                    "volume": 0.7,
+                    "looping": true,
+                    "distanceBasedVolume": true,
+                    "triggerOnEnter": false,
+                    "restartOnEnter": false,
+                    "startTime": 0
                 }
-            ],
-            "oneshots": []
+            ]
         }
     ]
 }
