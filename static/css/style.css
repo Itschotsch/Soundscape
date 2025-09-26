@@ -1,11 +1,19 @@
-body,
-html {
-    margin: 0;
-    padding: 0;
-    height: 100%;
+/* General body to prevent scrollbars from PIXI canvas */
+body {
     overflow: hidden;
 }
 
-canvas {
-    display: block;
+/* Hide elements */
+.is-hidden {
+    display: none !important;
+}
+
+/* Properties Panel Styling */
+#properties-panel {
+    position: fixed;
+    top: 68px;
+    /* Below navbar */
+    right: 16px;
+    width: 300px;
+    background-color: white;
 }
