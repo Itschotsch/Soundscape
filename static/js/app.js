@@ -46,6 +46,7 @@ fetch("/config.json")
                 // Provide defaults for new properties if they are missing from config
                 sound.restartOnEnter = sound.restartOnEnter ?? false;
                 sound.startTime = sound.startTime ?? 0;
+                sound.fadeDuration = sound.fadeDuration ?? 0; // Default to 0 for no fade
 
                 const audio = new Audio(sound.src);
                 audio.loop = sound.looping;
@@ -397,11 +398,11 @@ function populateSoundList(container, soundList, zone) { // soundList is now zon
         volumeControl.appendChild(volumeInput);
 
         // Boolean Checkboxes
-        const checkboxContainer = document.createElement('div');
-        checkboxContainer.className = 'field is-grouped is-grouped-multiline mt-2';
+        const optionsContainer = document.createElement('div');
+        optionsContainer.className = 'mt-2'; // A container for all options below volume
 
         const createCheckbox = (labelText, property) => {
-            const control = document.createElement('div');
+            const control = document.createElement('div'); // Each control is a div for block layout
             control.className = 'control';
             const label = document.createElement('label');
             label.className = 'checkbox is-small';
@@ -421,34 +422,47 @@ function populateSoundList(container, soundList, zone) { // soundList is now zon
             return control;
         };
 
-        checkboxContainer.appendChild(createCheckbox('Looping', 'looping'));
-        checkboxContainer.appendChild(createCheckbox('Distance Volume', 'distanceBasedVolume'));
-        checkboxContainer.appendChild(createCheckbox('Trigger on Enter', 'triggerOnEnter'));
-        checkboxContainer.appendChild(createCheckbox('Restart on Enter', 'restartOnEnter'));
+        optionsContainer.appendChild(createCheckbox('Looping', 'looping'));
+        optionsContainer.appendChild(createCheckbox('Distance Volume', 'distanceBasedVolume'));
+        optionsContainer.appendChild(createCheckbox('Trigger on Enter', 'triggerOnEnter'));
+        optionsContainer.appendChild(createCheckbox('Restart on Enter', 'restartOnEnter'));
+
+        // Helper to create a labeled number input field
+        const createNumberInput = (labelText, property, step) => {
+            const container = document.createElement('div');
+            container.className = 'field mt-2';
+            const label = document.createElement('label');
+            label.className = 'label is-small';
+            label.textContent = labelText;
+            const control = document.createElement('div');
+            control.className = 'control';
+            const input = document.createElement('input');
+            input.className = 'input is-small';
+            input.type = 'number';
+            input.step = step;
+            input.value = sound[property];
+            input.addEventListener('input', () => {
+                sound[property] = parseFloat(input.value) || 0;
+            });
+            control.appendChild(input);
+            container.appendChild(label);
+            container.appendChild(control);
+            return container;
+        };
 
         // Start Time Input
-        const startTimeContainer = document.createElement('div');
-        startTimeContainer.className = 'field mt-2';
-        const startTimeLabel = document.createElement('label');
-        startTimeLabel.className = 'label is-small';
-        startTimeLabel.textContent = 'Start Time (s)';
-        const startTimeInput = document.createElement('input');
-        startTimeInput.className = 'input is-small';
-        startTimeInput.type = 'number';
-        startTimeInput.step = '0.1';
-        startTimeInput.value = sound.startTime;
-        startTimeInput.addEventListener('input', () => {
-            sound.startTime = parseFloat(startTimeInput.value) || 0;
-        });
-        startTimeContainer.appendChild(startTimeLabel);
-        startTimeContainer.appendChild(startTimeInput);
+        const startTimeInput = createNumberInput('Start Time (s)', 'startTime', '0.1');
+        optionsContainer.appendChild(startTimeInput);
+
+        // Fade Duration Input
+        const fadeDurationInput = createNumberInput('Fade Duration (s)', 'fadeDuration', '0.1');
+        optionsContainer.appendChild(fadeDurationInput);
 
 
         field.appendChild(label);
         field.appendChild(urlControl);
         field.appendChild(volumeControl);
-        field.appendChild(checkboxContainer);
-        field.appendChild(startTimeContainer);
+        field.appendChild(optionsContainer);
         container.appendChild(field);
     });
 }
@@ -483,6 +497,32 @@ function handlePositionOrRadiusChange() {
     redrawZone(selectedZone);
 }
 
+function fadeAudio(audio, targetVolume, duration) {
+    // Clear any existing fade interval for this audio object
+    if (audio.fadeInterval) {
+        clearInterval(audio.fadeInterval);
+    }
+
+    const startVolume = audio.volume;
+    const stepTime = 20; // ms per step
+    const totalSteps = duration > 0 ? Math.max(1, Math.floor(duration * 1000 / stepTime)) : 1;
+    const volumeStep = (targetVolume - startVolume) / totalSteps;
+
+    if (totalSteps === 1) {
+        audio.volume = targetVolume;
+        return;
+    }
+
+    audio.fadeInterval = setInterval(() => {
+        audio.volume = Math.max(0, Math.min(1, audio.volume + volumeStep));
+        if (Math.abs(audio.volume - targetVolume) < Math.abs(volumeStep)) {
+            audio.volume = targetVolume;
+            clearInterval(audio.fadeInterval);
+            audio.fadeInterval = null;
+        }
+    }, stepTime);
+}
+
 function updateVolumes() {
     zones.forEach(zone => {
         const dx = listener.x - zone.x;
@@ -499,7 +539,8 @@ function updateVolumes() {
                 const audio = zone.audioObjects[index];
                 if (sound.triggerOnEnter) {
                     audio.currentTime = sound.startTime;
-                    audio.volume = sound.volume * (zone.masterVolume ?? 1.0);
+                    // Start at 0 volume and fade in
+                    audio.volume = 0;
                     audio.play().catch(e => console.error("Trigger-on-enter play failed:", e));
                 } else if (sound.restartOnEnter) {
                     // For sounds that should restart but don't trigger (e.g., background loops)
@@ -514,10 +555,16 @@ function updateVolumes() {
             const audio = zone.audioObjects[index];
             const soundGain = sound.distanceBasedVolume ? gain : (isNowInside ? 1 : 0);
             const finalVolume = soundGain * sound.volume * (zone.masterVolume ?? 1.0);
+            const fadeDuration = sound.fadeDuration ?? 0;
 
             // Adjust volume for looping sounds, or for any non-looping sound that is currently playing.
             if (sound.looping || !audio.paused) {
-                audio.volume = finalVolume;
+                // If fade is enabled and volume is changing, fade it. Otherwise, set it directly.
+                if (fadeDuration > 0 && audio.volume !== finalVolume) {
+                    fadeAudio(audio, finalVolume, fadeDuration);
+                } else if (fadeDuration === 0) {
+                    audio.volume = finalVolume;
+                }
             }
         });
     });
@@ -537,6 +584,10 @@ function playAllLoops() {
 function pauseAllLoops() {
     zones.forEach(zone => {
         zone.audioObjects.forEach(audio => {
+            if (audio.fadeInterval) {
+                clearInterval(audio.fadeInterval);
+                audio.fadeInterval = null;
+            }
             audio.pause();
         });
     });
