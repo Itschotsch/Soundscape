@@ -1,4 +1,4 @@
-from flask import Flask, render_template, send_from_directory, jsonify
+from flask import Flask, render_template, jsonify, request
 import os
 import json
 
@@ -19,6 +19,20 @@ def index():
 def config():
     return jsonify(CONFIG)
 
+@app.route("/save-config", methods=["POST"])
+def save_config():
+    global CONFIG
+    new_config_data = request.get_json()
+
+    # Basic validation
+    if not new_config_data or "zones" not in new_config_data:
+        return jsonify({"status": "error", "message": "Invalid data"}), 400
+
+    CONFIG = new_config_data
+    with open(CONFIG_PATH, "w") as f:
+        json.dump(CONFIG, f, indent=4)
+
+    return jsonify({"status": "success", "message": "Configuration saved."})
 
 if __name__ == "__main__":
     app.run(debug=True)
