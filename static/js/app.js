@@ -23,6 +23,7 @@ const propRadiusInput = document.getElementById("prop-radius");
 const propVolumeInput = document.getElementById("prop-volume");
 const propSoundsContainer = document.getElementById("prop-sounds-container");
 const btnRemoveZone = document.getElementById("btn-remove-zone");
+const btnAddSound = document.getElementById("btn-add-sound");
 
 
 let editMode = false;
@@ -430,6 +431,36 @@ function handleRemoveZone() {
     }
 }
 
+function handleAddSoundTrack() {
+    if (!selectedZone) return;
+
+    const newSound = {
+        src: "/static/audio/placeholder.mp3",
+        volume: 0.7,
+        looping: true,
+        distanceBasedVolume: true,
+        triggerOnEnter: false,
+        restartOnEnter: false,
+        startTime: 0,
+        fadeDuration: 0.5
+    };
+
+    // Add to the data array
+    selectedZone.sounds.push(newSound);
+
+    // Create the runtime audio object
+    const audio = new Audio(newSound.src);
+    audio.loop = newSound.looping;
+    audio.volume = 0;
+    audio.addEventListener('loadedmetadata', () => {
+        audio.currentTime = newSound.startTime;
+    });
+    selectedZone.audioObjects.push(audio);
+
+    // Refresh the UI
+    populateSoundList(propSoundsContainer, selectedZone.sounds, selectedZone);
+}
+
 function populateSoundList(container, soundList, zone) { // soundList is now zone.sounds
     container.innerHTML = ''; // Clear previous entries
     if (soundList.length === 0) {
@@ -437,8 +468,8 @@ function populateSoundList(container, soundList, zone) { // soundList is now zon
     }
 
     soundList.forEach((sound, index) => {
-        const field = document.createElement('div');
-        field.className = 'field';
+        const field = document.createElement('div'); // This is the main container for one sound's UI
+        field.className = 'field box p-3 mt-3'; // Using a 'box' for better separation
 
         const label = document.createElement('label');
         label.className = 'label is-small';
@@ -446,6 +477,28 @@ function populateSoundList(container, soundList, zone) { // soundList is now zon
 
         // URL Input
         const urlControl = document.createElement('div');
+        urlControl.className = 'field has-addons'; // Group input and remove button
+
+        // Control for the input itself
+        const urlInputControl = document.createElement('div');
+        urlInputControl.className = 'control is-expanded';
+
+        // Control for the remove button
+        const removeBtnControl = document.createElement('div');
+        removeBtnControl.className = 'control';
+        const removeButton = document.createElement('button');
+        removeButton.className = 'button is-danger is-small';
+        removeButton.innerHTML = '&times;'; // A simple 'x'
+        removeButton.title = 'Remove this track';
+        removeButton.addEventListener('click', () => {
+            // Stop audio, remove from data arrays, and refresh UI
+            zone.audioObjects[index].pause();
+            zone.sounds.splice(index, 1);
+            zone.audioObjects.splice(index, 1);
+            populateSoundList(container, soundList, zone);
+        });
+        removeBtnControl.appendChild(removeButton);
+
         urlControl.className = 'control';
         const urlInput = document.createElement('input');
         urlInput.className = 'input is-small';
@@ -469,7 +522,9 @@ function populateSoundList(container, soundList, zone) { // soundList is now zon
             }
             updateVolumes();
         });
-        urlControl.appendChild(urlInput);
+        urlInputControl.appendChild(urlInput);
+        urlControl.appendChild(urlInputControl);
+        urlControl.appendChild(removeBtnControl);
 
         // Volume Slider
         const volumeControl = document.createElement('div');
@@ -704,6 +759,7 @@ btnAddZone.addEventListener("click", handleAddZone);
 btnEdit.addEventListener("click", toggleEditMode);
 btnCancelEdit.addEventListener("click", cancelEditMode);
 btnRemoveZone.addEventListener("click", handleRemoveZone);
+btnAddSound.addEventListener("click", handleAddSoundTrack);
 
 // Listen for live changes in the properties panel
 propNameInput.addEventListener('input', handlePropertyChanges);
