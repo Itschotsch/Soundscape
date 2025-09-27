@@ -8,6 +8,7 @@ let zones = [];
 let listener = new PIXI.Graphics();
 
 const btnPlayback = document.getElementById("btn-playback");
+const btnAddZone = document.getElementById("btn-add-zone"); // Add this button
 const btnEdit = document.getElementById("btn-edit");
 const btnCancelEdit = document.getElementById("btn-cancel-edit");
 
@@ -20,6 +21,7 @@ const propYInput = document.getElementById("prop-y");
 const propRadiusInput = document.getElementById("prop-radius");
 const propVolumeInput = document.getElementById("prop-volume");
 const propSoundsContainer = document.getElementById("prop-sounds-container");
+const btnRemoveZone = document.getElementById("btn-remove-zone");
 
 
 let editMode = false;
@@ -61,6 +63,67 @@ fetch("/config.json")
         drawZones();
     });
 
+/**
+ * Creates all the necessary PIXI objects for a single zone and adds them to the stage.
+ * @param {object} zone - The zone data object.
+ */
+function createAndDrawZoneObjects(zone) {
+    // Zone Circle
+    let circle = new PIXI.Graphics();
+    circle.beginFill(0xff5533, 0.3);
+    circle.drawCircle(0, 0, zone.radius);
+    circle.endFill();
+    circle.x = zone.x;
+    circle.y = zone.y;
+    circle.interactive = true;
+    circle.cursor = editMode ? 'pointer' : 'default';
+    circle.on('pointerdown', (e) => {
+        const isLeftClick = e.data.originalEvent.button === 0;
+        const isRightClick = e.data.originalEvent.button === 2;
+
+        if (isLeftClick && editMode) {
+            selectZoneForEditing(zone);
+        } else if (isRightClick) {
+            if (!editMode) {
+                toggleEditMode();
+            }
+            selectZoneForEditing(zone);
+        } else if (isLeftClick && !editMode) {
+            app.stage.emit('pointerdown', e);
+        }
+    });
+    zone.pixiCircle = circle;
+
+    // Label
+    let label = new PIXI.Text(zone.name, { fill: "#ffffff", fontSize: 14, fontWeight: 'bold' });
+    label.anchor.set(0.5);
+    label.x = zone.x;
+    label.y = zone.y;
+    zone.pixiLabel = label;
+
+    // Edit Handles
+    const centerHandle = new PIXI.Graphics().beginFill(0x00aaff).drawRect(-5, -5, 10, 10).endFill();
+    centerHandle.x = zone.x;
+    centerHandle.y = zone.y;
+    centerHandle.interactive = true;
+    centerHandle.cursor = 'move';
+    centerHandle.visible = editMode;
+    centerHandle.on('pointerdown', (e) => onDragStart(e, { zone, type: 'center' }));
+    zone.centerHandle = centerHandle;
+
+    const radiusHandle = new PIXI.Graphics().beginFill(0x00aaff).drawCircle(0, 0, 6).endFill();
+    radiusHandle.x = zone.x + zone.radius;
+    radiusHandle.y = zone.y;
+    radiusHandle.interactive = true;
+    radiusHandle.cursor = 'ew-resize';
+    radiusHandle.visible = editMode;
+    radiusHandle.on('pointerdown', (e) => onDragStart(e, { zone, type: 'radius' }));
+    zone.radiusHandle = radiusHandle;
+
+    const radiusLine = new PIXI.Graphics();
+    zone.radiusLine = radiusLine; // redrawZone will draw it
+}
+
 function drawZones() {
     // Create all PIXI objects first without adding them to the stage
     zones.forEach(zone => {
@@ -69,73 +132,7 @@ function drawZones() {
         circle.beginFill(0xff5533, 0.3);
         circle.drawCircle(0, 0, zone.radius);
         circle.endFill();
-        circle.x = zone.x;
-        circle.y = zone.y;
-        circle.interactive = true; // Always interactive for right-clicks
-        circle.cursor = 'default'; // Default cursor when not in edit mode
-        circle.on('pointerdown', (e) => {
-            const isLeftClick = e.data.originalEvent.button === 0;
-            const isRightClick = e.data.originalEvent.button === 2;
-
-            if (isLeftClick && editMode) {
-                selectZoneForEditing(zone);
-            } else if (isRightClick) {
-                if (!editMode) {
-                    toggleEditMode();
-                }
-                selectZoneForEditing(zone);
-            } else if (isLeftClick && !editMode) {
-                // Pass the event through to the stage for listener dragging
-                app.stage.emit('pointerdown', e);
-            }
-        });
-        zone.pixiCircle = circle;
-
-        // Label
-        let label = new PIXI.Text(zone.name, {
-            fill: "#ffffff",
-            fontSize: 14,
-            fontWeight: 'bold'
-        });
-        label.anchor.set(0.5);
-        label.x = zone.x;
-        label.y = zone.y;
-        zone.pixiLabel = label;
-
-        // --- Edit Handles ---
-        // Center Handle
-        const centerHandle = new PIXI.Graphics();
-        centerHandle.beginFill(0x00aaff);
-        centerHandle.drawRect(-5, -5, 10, 10);
-        centerHandle.endFill();
-        centerHandle.x = zone.x;
-        centerHandle.y = zone.y;
-        centerHandle.interactive = true;
-        centerHandle.cursor = 'move';
-        centerHandle.visible = false;
-        centerHandle.on('pointerdown', (e) => onDragStart(e, { zone, type: 'center' }));
-        zone.centerHandle = centerHandle;
-
-        // Radius Handle
-        const radiusHandle = new PIXI.Graphics();
-        radiusHandle.beginFill(0x00aaff);
-        radiusHandle.drawCircle(0, 0, 6);
-        radiusHandle.endFill();
-        radiusHandle.x = zone.x + zone.radius;
-        radiusHandle.y = zone.y;
-        radiusHandle.interactive = true;
-        radiusHandle.cursor = 'ew-resize';
-        radiusHandle.visible = false;
-        radiusHandle.on('pointerdown', (e) => onDragStart(e, { zone, type: 'radius' }));
-        zone.radiusHandle = radiusHandle;
-
-        // Line connecting center to radius handle
-        const radiusLine = new PIXI.Graphics();
-        radiusLine.lineStyle(1, 0x00aaff, 0.5);
-        radiusLine.moveTo(zone.x, zone.y);
-        radiusLine.lineTo(zone.x + zone.radius, zone.y);
-        radiusLine.visible = false;
-        zone.radiusLine = radiusLine;
+        createAndDrawZoneObjects(zone);
     });
 
     // Now add them to the stage in a specific order for correct layering
@@ -243,7 +240,19 @@ function onDragMove(event) {
     }
 
     redrawZone(zone);
+    updatePropertiesPanelValues(zone);
     updateVolumes();
+}
+
+/**
+ * If the properties panel is open for a given zone, this updates its input fields.
+ * @param {object} zone The zone whose properties might be displayed.
+ */
+function updatePropertiesPanelValues(zone) {
+    if (selectedZone !== zone || propertiesPanel.classList.contains('is-hidden')) return;
+    propXInput.value = Math.round(zone.x);
+    propYInput.value = Math.round(zone.y);
+    propRadiusInput.value = Math.round(zone.radius);
 }
 
 function redrawZone(zone) {
@@ -276,6 +285,7 @@ function toggleEditMode() {
         )));
 
         btnEdit.textContent = "OK";
+        btnAddZone.classList.remove("is-hidden");
         btnCancelEdit.classList.remove("is-hidden");
         btnPlayback.disabled = true;
 
@@ -289,6 +299,7 @@ function toggleEditMode() {
         // --- Exiting Edit Mode (Saving) ---
         closePropertiesPanel();
         btnEdit.textContent = "Edit";
+        btnAddZone.classList.add("is-hidden");
         btnCancelEdit.classList.add("is-hidden");
         btnPlayback.disabled = false;
 
@@ -313,12 +324,26 @@ function toggleEditMode() {
 }
 
 function cancelEditMode() {
+    // Remove any zones that were added during this edit session
+    const originalZoneCount = originalZonesBackup.length;
+    while (zones.length > originalZoneCount) {
+        const addedZone = zones.pop();
+        app.stage.removeChild(
+            addedZone.pixiCircle,
+            addedZone.pixiLabel,
+            addedZone.radiusLine,
+            addedZone.centerHandle,
+            addedZone.radiusHandle
+        );
+    }
+
     // Restore zones from backup
     zones.forEach((zone, index) => {
         const backupZone = originalZonesBackup[index];
         Object.assign(zone, backupZone); // Copy properties from backup
         redrawZone(zone);
     });
+    zones.length = originalZonesBackup.length; // Ensure zones array is correct size if zones were removed
 
     updateVolumes();
     toggleEditMode(); // This will handle UI state changes and set editMode to false
@@ -331,13 +356,57 @@ function selectZoneForEditing(zone) {
     // Populate panel
     panelZoneName.textContent = zone.name;
     propNameInput.value = zone.name;
-    propXInput.value = zone.x;
-    propYInput.value = zone.y;
-    propRadiusInput.value = zone.radius;
+    propXInput.value = Math.round(zone.x);
+    propYInput.value = Math.round(zone.y);
+    propRadiusInput.value = Math.round(zone.radius);
     propVolumeInput.value = zone.masterVolume;
 
     // Dynamically create sound editors
     populateSoundList(propSoundsContainer, zone.sounds, zone);
+}
+
+function handleAddZone() {
+    if (!editMode) return;
+
+    // Calculate center of the current viewport in world coordinates
+    const viewCenterX = -app.stage.x + app.renderer.width / 2;
+    const viewCenterY = -app.stage.y + app.renderer.height / 2;
+
+    const newZone = {
+        name: `New Zone ${zones.length + 1}`,
+        x: viewCenterX,
+        y: viewCenterY,
+        radius: 150,
+        masterVolume: 1.0,
+        sounds: [],
+        // Runtime properties
+        isListenerInside: false,
+        audioObjects: []
+    };
+
+    createAndDrawZoneObjects(newZone);
+
+    // Add new PIXI objects to the stage in correct order
+    app.stage.addChild(newZone.pixiCircle, newZone.pixiLabel, newZone.radiusLine, newZone.centerHandle, newZone.radiusHandle);
+    redrawZone(newZone); // Correctly draw the line
+
+    zones.push(newZone);
+    selectZoneForEditing(newZone);
+}
+
+function handleRemoveZone() {
+    if (!selectedZone || !editMode) return;
+
+    const zoneToRemove = selectedZone;
+    const index = zones.findIndex(z => z === zoneToRemove);
+
+    if (index > -1) {
+        // Remove PIXI objects from stage
+        app.stage.removeChild(zoneToRemove.pixiCircle, zoneToRemove.pixiLabel, zoneToRemove.radiusLine, zoneToRemove.centerHandle, zoneToRemove.radiusHandle);
+        // Remove from data array
+        zones.splice(index, 1);
+        closePropertiesPanel();
+    }
 }
 
 function populateSoundList(container, soundList, zone) { // soundList is now zone.sounds
@@ -479,7 +548,7 @@ function handlePropertyChanges() {
 
     // Live update name
     selectedZone.name = propNameInput.value;
-    selectedZone.pixiLabel.text = selectedZone.name;
+    selectedZone.pixiLabel.text = selectedZone.name; // This is already here, but good to confirm
     panelZoneName.textContent = selectedZone.name;
 
     // Live update volume
@@ -605,8 +674,10 @@ function togglePlayback() {
 }
 
 btnPlayback.addEventListener("click", togglePlayback);
+btnAddZone.addEventListener("click", handleAddZone);
 btnEdit.addEventListener("click", toggleEditMode);
 btnCancelEdit.addEventListener("click", cancelEditMode);
+btnRemoveZone.addEventListener("click", handleRemoveZone);
 
 // Listen for live changes in the properties panel
 propNameInput.addEventListener('input', handlePropertyChanges);
