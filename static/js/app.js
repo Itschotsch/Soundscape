@@ -7,6 +7,7 @@ document.getElementById("pixi-container").appendChild(app.view);
 let zones = [];
 let listener = new PIXI.Graphics();
 
+const masterVolumeSlider = document.getElementById("master-volume-slider");
 const btnPlayback = document.getElementById("btn-playback");
 const btnAddZone = document.getElementById("btn-add-zone"); // Add this button
 const btnEdit = document.getElementById("btn-edit");
@@ -28,6 +29,7 @@ let editMode = false;
 let draggingElement = null;
 let originalZonesBackup = null; // For cancel functionality
 let selectedZone = null;
+let globalMasterVolume = 1.0;
 let isPlaying = false;
 let isPanning = false;
 let lastPanPosition = { x: 0, y: 0 };
@@ -279,6 +281,15 @@ function redrawZone(zone) {
     zone.radiusLine.clear().lineStyle(1, 0x00aaff, 0.5).moveTo(zone.x, zone.y).lineTo(zone.x + zone.radius, zone.y);
 }
 
+/**
+ * Warns the user before they leave the page if they are in edit mode.
+ * @param {BeforeUnloadEvent} e The event object.
+ */
+const handleBeforeUnload = (e) => {
+    e.preventDefault();
+    e.returnValue = ''; // Required for legacy browsers
+};
+
 function toggleEditMode() {
     editMode = !editMode;
     if (editMode) {
@@ -294,6 +305,7 @@ function toggleEditMode() {
         btnAddZone.classList.remove("is-hidden");
         btnCancelEdit.classList.remove("is-hidden");
         btnPlayback.disabled = true;
+        window.addEventListener('beforeunload', handleBeforeUnload);
 
         zones.forEach(zone => {
             zone.centerHandle.visible = true;
@@ -309,6 +321,7 @@ function toggleEditMode() {
         btnAddZone.classList.add("is-hidden");
         btnCancelEdit.classList.add("is-hidden");
         btnPlayback.disabled = false;
+        window.removeEventListener('beforeunload', handleBeforeUnload);
 
         zones.forEach(zone => {
             zone.centerHandle.visible = false;
@@ -631,7 +644,7 @@ function updateVolumes() {
         zone.sounds.forEach((sound, index) => {
             const audio = zone.audioObjects[index];
             const soundGain = sound.distanceBasedVolume ? gain : (isNowInside ? 1 : 0);
-            const finalVolume = soundGain * sound.volume * (zone.masterVolume ?? 1.0);
+            const finalVolume = soundGain * sound.volume * (zone.masterVolume ?? 1.0) * globalMasterVolume;
             const fadeDuration = sound.fadeDuration ?? 0;
 
             // Adjust volume for looping sounds, or for any non-looping sound that is currently playing.
@@ -680,6 +693,11 @@ function togglePlayback() {
         btnPlayback.textContent = "Start";
     }
 }
+
+masterVolumeSlider.addEventListener('input', () => {
+    globalMasterVolume = parseFloat(masterVolumeSlider.value);
+    updateVolumes();
+});
 
 btnPlayback.addEventListener("click", togglePlayback);
 btnAddZone.addEventListener("click", handleAddZone);
