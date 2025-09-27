@@ -108,7 +108,12 @@ function createAndDrawZoneObjects(zone) {
     centerHandle.interactive = true;
     centerHandle.cursor = 'move';
     centerHandle.visible = editMode;
-    centerHandle.on('pointerdown', (e) => onDragStart(e, { zone, type: 'center' }));
+    centerHandle.on('pointerdown', (e) => {
+        if (editMode) {
+            selectZoneForEditing(zone);
+            onDragStart(e, { zone, type: 'center' });
+        }
+    });
     zone.centerHandle = centerHandle;
 
     const radiusHandle = new PIXI.Graphics().beginFill(0x00aaff).drawCircle(0, 0, 6).endFill();
@@ -117,7 +122,12 @@ function createAndDrawZoneObjects(zone) {
     radiusHandle.interactive = true;
     radiusHandle.cursor = 'ew-resize';
     radiusHandle.visible = editMode;
-    radiusHandle.on('pointerdown', (e) => onDragStart(e, { zone, type: 'radius' }));
+    radiusHandle.on('pointerdown', (e) => {
+        if (editMode) {
+            selectZoneForEditing(zone);
+            onDragStart(e, { zone, type: 'radius' });
+        }
+    });
     zone.radiusHandle = radiusHandle;
 
     const radiusLine = new PIXI.Graphics();
@@ -127,11 +137,7 @@ function createAndDrawZoneObjects(zone) {
 function drawZones() {
     // Create all PIXI objects first without adding them to the stage
     zones.forEach(zone => {
-        // Zone Circle
-        let circle = new PIXI.Graphics();
-        circle.beginFill(0xff5533, 0.3);
-        circle.drawCircle(0, 0, zone.radius);
-        circle.endFill();
+        // This function creates all the PIXI objects for the zone.
         createAndDrawZoneObjects(zone);
     });
 
@@ -294,6 +300,7 @@ function toggleEditMode() {
             zone.radiusHandle.visible = true;
             zone.radiusLine.visible = true;
             zone.pixiCircle.cursor = 'pointer';
+            redrawZone(zone); // Draw the line immediately
         });
     } else {
         // --- Exiting Edit Mode (Saving) ---
@@ -324,26 +331,27 @@ function toggleEditMode() {
 }
 
 function cancelEditMode() {
-    // Remove any zones that were added during this edit session
-    const originalZoneCount = originalZonesBackup.length;
-    while (zones.length > originalZoneCount) {
-        const addedZone = zones.pop();
+    // First, remove all current PIXI objects from the stage
+    zones.forEach(zone => {
         app.stage.removeChild(
-            addedZone.pixiCircle,
-            addedZone.pixiLabel,
-            addedZone.radiusLine,
-            addedZone.centerHandle,
-            addedZone.radiusHandle
+            zone.pixiCircle,
+            zone.pixiLabel,
+            zone.radiusLine,
+            zone.centerHandle,
+            zone.radiusHandle
         );
-    }
-
-    // Restore zones from backup
-    zones.forEach((zone, index) => {
-        const backupZone = originalZonesBackup[index];
-        Object.assign(zone, backupZone); // Copy properties from backup
-        redrawZone(zone);
     });
-    zones.length = originalZonesBackup.length; // Ensure zones array is correct size if zones were removed
+
+    // Create a fresh zones array from the backup
+    zones = JSON.parse(JSON.stringify(originalZonesBackup));
+
+    // Re-initialize runtime properties and PIXI objects for each restored zone
+    zones.forEach(zone => {
+        zone.isListenerInside = false;
+        zone.audioObjects = zone.sounds.map(sound => new Audio(sound.src)); // Simplified for restoration
+        createAndDrawZoneObjects(zone);
+        app.stage.addChild(zone.pixiCircle, zone.pixiLabel, zone.radiusLine, zone.centerHandle, zone.radiusHandle);
+    });
 
     updateVolumes();
     toggleEditMode(); // This will handle UI state changes and set editMode to false
